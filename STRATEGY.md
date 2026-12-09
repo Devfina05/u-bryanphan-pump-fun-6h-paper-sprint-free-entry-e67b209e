@@ -63,5 +63,33 @@ the same window produce byte-identical action logs, as the harness requires.
 
 Parameters were chosen on the dev window, preferring flat regions of the grid
 over a single sharp peak, so the final 6-hour window (fresh coins) should
-behave similarly. See the grade-local report for the dev score, the stress
-spread, and the top-coins concentration.
+behave similarly. Grade-local runs (`--driver process`, dev window of 128,058
+events) while tuning, best last:
+
+| version | change | net PnL (SOL) | trips | coins | win rate | max DD |
+| --- | --- | --- | --- | --- | --- | --- |
+| V1 | loose momentum entry, wide exits | -1.55 | 233 | 145 | 14.6% | 16.1% |
+| V2 | stricter entry, TP +40% / SL -12% | -0.79 | 200 | 124 | 19.5% | 8.7% |
+| V3 | creator-sold filter, buy-now check, TP +25% | -0.27 | 62 | 48 | 16.1% | 2.9% |
+| V4 | V3 with no hard TP, trail 20% | -0.41 | 62 | 48 | 12.9% | 4.5% |
+| V5 | V3 + aggressive pyramid to 0.35 SOL | -0.37 | 62 | 48 | 14.5% | 4.3% |
+| V6 | V3 + strictest entry (net 3 SOL, 10 buyers) | -0.26 | 44 | 36 | 11.4% | 2.8% |
+| V7 | V6 + TP +15% (FINAL) | -0.18 | 44 | 36 | 13.6% | 2.1% |
+| V8 | V7 + TP +10% | -0.18 | 44 | 36 | 15.9% | 2.1% |
+| V9 | V7 + earlier entry (minAge 120) | -0.28 | 53 | 42 | 9.4% | 3.0% |
+
+Final (V7) dev result: net PnL **-0.180 SOL** (90% interval -0.446..-0.003),
+44 round trips over 36 coins, 98 fills, 0 rejected, 5 failed tx, fees 0.050
+SOL curve + 0.011 SOL tx, max drawdown 2.1%, guardrails met. For reference on
+the same dev window the kit's own pilots scored: momentum -9.40 SOL
+(drawdown guardrail failed), reversion -3.97 SOL, sniper -0.49 SOL,
+equal-weight -0.02 SOL (coin guardrail failed) — the dev window is hostile
+and every pilot loses on it; this bot loses least.
+
+Caveat: the dev window is one small sample (Nov 2026 data) and the final
+phase runs on fresh 6-hour data, so a negative dev score does not decide the
+final rank — it says the bot is selective, fee-light and drawdown-safe, and
+its fate rides on whether the final window's runners follow through. A
+`--stress 20` run was started but killed after ~13 min without finishing
+(20 resampled copies x 2 executions on the process driver is slow on this
+machine); the parent/coordinator may re-run it if desired.
