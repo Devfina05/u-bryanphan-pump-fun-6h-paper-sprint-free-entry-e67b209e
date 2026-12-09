@@ -121,9 +121,9 @@ export const DEFAULT_PARAMS: Params = {
   window: 45,
   emaFast: 0.2,
   emaSlow: 0.05,
-  minNetSol: 1.5,
+  minNetSol: 2.0,
   minBuys: 6,
-  minBuyers: 6,
+  minBuyers: 8,
   accel: 1.5,
   nearHigh: 0.98,
   maxPriceUp: 0.6,
@@ -134,14 +134,14 @@ export const DEFAULT_PARAMS: Params = {
   stakeSol: 0.15,
   minBuySol: 0.01,
   buySlipBps: 1500,
-  stopLoss: 0.12,
-  takeProfit: 0.4,
+  stopLoss: 0.1,
+  takeProfit: 0.25,
   trail: 0.25,
   trailArm: 0.12,
   fadeWindow: 20,
   fadeNetSol: 0.5,
   bigSellSol: 1.5,
-  maxHold: 900,
+  maxHold: 600,
   holdIfUp: 0.1,
   cooldown: 150,
   maxEntries: 2,
@@ -176,6 +176,9 @@ interface Tick {
 
 interface Tape {
   created: number | null;
+  creator: string | null;
+  /** True once the creator has sold any amount: a rug in progress. */
+  devSold: boolean;
   ticks: Tick[];
   emaFast: number;
   emaSlow: number;
@@ -211,7 +214,7 @@ export function createStrategy(p: Params = DEFAULT_PARAMS): Bot {
   const tapeOf = (mint: Pubkey): Tape => {
     let t = tapes.get(mint);
     if (t === undefined) {
-      t = { created: null, ticks: [], emaFast: -1, emaSlow: -1, entries: 0, lastExit: -1e12 };
+      t = { created: null, creator: null, devSold: false, ticks: [], emaFast: -1, emaSlow: -1, entries: 0, lastExit: -1e12 };
       tapes.set(mint, t);
     }
     return t;
@@ -232,7 +235,13 @@ export function createStrategy(p: Params = DEFAULT_PARAMS): Bot {
   const entrySignal = (t: Tape, now: number, rqSol: number): boolean => {
     if (rqSol < p.minRqSol || rqSol > p.maxRqSol) return false;
     if (t.created === null || now - t.created < p.minAge) return false;
+    if (t.devSold) return false;
     if (t.emaFast < 0 || t.emaSlow < 0 || t.emaFast <= t.emaSlow) return false;
+    // Buyers must be buying right now, not just over the window: the latest
+    // recorded trade is a buy and the last 10 slots net positive.
+    const lastTick = t.ticks[t.ticks.length - 1];
+    if (lastTick === undefined || !lastTick.buy) return false;
+    if (flow(t, now, 10) < 0.1) return false;
     const from = now - p.window;
     const mid = now - p.window / 2;
     let buySol = 0;
@@ -293,9 +302,12 @@ export function createStrategy(p: Params = DEFAULT_PARAMS): Bot {
       }
       for (const e of batch.events) {
         if (e.event === 'CreateEvent') {
-          tapeOf(e.mint).created = e.slot;
+          const t = tapeOf(e.mint);
+          t.created = e.slot;
+          t.creator = e.user;
         } else if (e.event === 'TradeEvent') {
           const t = tapeOf(e.mint);
+          if (t.creator !== null && e.user === t.creator && !e.is_buy) t.devSold = true;
           const sol = Number(e.sol_amount) / LAMPORTS;
           const price = Number(e.virtual_quote_reserves) / Number(e.virtual_token_reserves);
           t.ticks.push({
@@ -365,6 +377,7 @@ export function createStrategy(p: Params = DEFAULT_PARAMS): Bot {
         if (!exit && !riding && h.peakValue >= cost * (1 + p.trailArm) && value < h.peakValue * (1 - p.trail)) exit = true;
         if (!exit && !riding && flow(t, now, p.fadeWindow) < -p.fadeNetSol) exit = true;
         if (!exit && !riding && bigSell.has(mint)) exit = true;
+        if (!exit && !riding && t.devSold) exit = true;
         if (!exit && now - h.opened > p.maxHold && value < cost * (1 + p.holdIfUp)) exit = true;
         if (!exit) continue;
         h.exiting = true;
