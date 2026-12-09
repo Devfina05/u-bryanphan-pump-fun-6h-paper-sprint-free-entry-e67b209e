@@ -68,6 +68,8 @@ export interface Params {
   buySlipBps: number;
   /** Exits. */
   stopLoss: number;
+  /** Exit when value reaches cost * (1 + takeProfit). 0 = off. */
+  takeProfit: number;
   trail: number;
   /** The trailing stop arms once value reached cost * (1 + trailArm). */
   trailArm: number;
@@ -119,39 +121,40 @@ export const DEFAULT_PARAMS: Params = {
   window: 45,
   emaFast: 0.2,
   emaSlow: 0.05,
-  minNetSol: 0.5,
-  minBuys: 4,
-  minBuyers: 4,
-  accel: 1,
-  nearHigh: 0.97,
-  maxPriceUp: 1.2,
-  minReserveGrowth: 1.05,
+  minNetSol: 1.5,
+  minBuys: 6,
+  minBuyers: 6,
+  accel: 1.5,
+  nearHigh: 0.98,
+  maxPriceUp: 0.6,
+  minReserveGrowth: 1.1,
   minRqSol: 5,
   maxRqSol: 75,
   minAge: 240,
-  stakeSol: 0.29,
+  stakeSol: 0.15,
   minBuySol: 0.01,
   buySlipBps: 1500,
-  stopLoss: 0.18,
-  trail: 0.22,
-  trailArm: 0.08,
+  stopLoss: 0.12,
+  takeProfit: 0.4,
+  trail: 0.25,
+  trailArm: 0.12,
   fadeWindow: 20,
   fadeNetSol: 0.5,
   bigSellSol: 1.5,
-  maxHold: 2400,
+  maxHold: 900,
   holdIfUp: 0.1,
   cooldown: 150,
   maxEntries: 2,
   pyramid: true,
   rideRqSol: 60,
   rideStopLoss: 0.35,
-  maxChunkSol: 0.29,
+  maxChunkSol: 0.15,
   initialSol: 0.05,
-  addSol: 0.08,
-  addStep: 0.04,
-  addNetSol: 0.3,
+  addSol: 0.05,
+  addStep: 0.06,
+  addNetSol: 1.0,
   maxMain: 5,
-  maxExposureSol: 3,
+  maxExposureSol: 2,
   probeAfterSlots: 25000,
   targetCoins: 22,
   probeSol: 0.02,
@@ -358,6 +361,7 @@ export function createStrategy(p: Params = DEFAULT_PARAMS): Bot {
         let exit = h.exiting;
         const t = tapeOf(mint);
         if (!exit && value < cost * (1 - (riding ? p.rideStopLoss : p.stopLoss))) exit = true;
+        if (!exit && !riding && p.takeProfit > 0 && value >= cost * (1 + p.takeProfit)) exit = true;
         if (!exit && !riding && h.peakValue >= cost * (1 + p.trailArm) && value < h.peakValue * (1 - p.trail)) exit = true;
         if (!exit && !riding && flow(t, now, p.fadeWindow) < -p.fadeNetSol) exit = true;
         if (!exit && !riding && bigSell.has(mint)) exit = true;
