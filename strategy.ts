@@ -130,7 +130,7 @@ export const DEFAULT_PARAMS: Params = {
   minReserveGrowth: 1.1,
   minRqSol: 5,
   maxRqSol: 75,
-  minAge: 120,
+  minAge: 240,
   stakeSol: 0.15,
   minBuySol: 0.01,
   buySlipBps: 1500,
